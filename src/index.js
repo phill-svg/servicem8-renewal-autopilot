@@ -303,10 +303,12 @@ async function runBackfillAndRefreshSweep(env) {
   // Proactively refresh tokens expiring soon, so a quiet tenant (no webhook
   // traffic) never has its very first API call of the day fail on an
   // expired token -- getValidAccessToken would still handle it inline, but
-  // this keeps steady-state latency off the critical path.
+  // this keeps steady-state latency off the critical path. Active tenants
+  // only: an account that uninstalled must not have its access kept alive.
   const soon = Date.now() + 5 * 60_000;
   const { results: expiringSoon } = await env.DB.prepare(
-    "SELECT tenant_id FROM oauth_tokens WHERE access_token_expires_at < ?"
+    `SELECT o.tenant_id FROM oauth_tokens o JOIN tenants t ON t.servicem8_account_uuid = o.tenant_id
+     WHERE t.status = 'active' AND o.access_token_expires_at < ?`
   )
     .bind(soon)
     .all();
